@@ -51,8 +51,8 @@ input{font:inherit;font-size:16px;min-height:44px;padding:0 12px;border-radius:1
 #aport{border-top:1px solid var(--line);padding-top:14px}#aport h3{margin:0 0 10px;font-weight:600;font-size:17px}#a-list{margin:12px 0 0;padding:0;list-style:none;color:var(--soft);font-size:14px}#a-list li{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}
 select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 8px}
 .c-price{margin:0;font-size:28px;font-weight:300}.c-chg{margin:0;font-weight:600}
-.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
-.tabs button{min-height:36px;padding:0 14px;border-color:var(--line);color:var(--soft);font-size:14px}
+.tabs{display:flex;gap:6px;margin:12px 0;overflow-x:auto}
+.tabs button{flex:none;min-height:36px;padding:0 12px;border-color:var(--line);color:var(--soft);font-size:14px}
 .tabs button[aria-pressed=true]{background:var(--sky);border-color:var(--sky);color:var(--bg)}
 .ch svg{display:block;width:100%;touch-action:pan-y;cursor:crosshair}
 .c-note{margin:6px 0 0;color:var(--soft);font-size:13px}
@@ -117,6 +117,7 @@ button,.etf{transition:background-color .2s,border-color .2s,transform .15s}butt
       <div class="row">
         <label>Participaciones<input id="f-units" type="number" step="any" min="0" inputmode="decimal"></label>
         <label>Total invertido (€)<input id="f-inv" type="number" step="any" min="0" inputmode="decimal"></label>
+        <label>Fecha de la primera compra<input id="f-since" type="date"></label>
         <label>Precio actual (€)<input id="f-price" type="number" step="any" min="0" inputmode="decimal"></label>
       </div>
     </details>
@@ -169,7 +170,7 @@ function render(){
       <b>${esc(name)} ${eyeBtn(k,name)}${k==='pf'?'':` <span class="w" title="Peso en tu cartera">${val?(v/val*100).toLocaleString('es-ES',{maximumFractionDigits:1}):0} %</span>`}</b><span class="v m">${eur(v)}</span><small>${sub}</small>
       <span class="g ${gg<0?'down':'up'}">${m((gg<0?'':'+')+eur(gg))} · ${pct(p)}</span>`;
   const ch=k=>`<div class="ch" data-k="${esc(k)}"><p class="c-price"></p><p class="c-chg"></p>
-      <div class="tabs">${RANGES.map(([r,t])=>`<button type="button" data-r="${r}">${t}</button>`).join('')}</div>
+      <div class="tabs">${RANGES.filter(([r])=>k!=='pf'||r!=='MAX').map(([r,t])=>`<button type="button" data-r="${r}">${t}</button>`).join('')}</div>
       <svg height="200" role="img"></svg><p class="c-note"></p></div>`;
   $('list').innerHTML=head('pf','Mi cartera',val,g,inv?g/inv*100:0,`${etfs.length} ETF${etfs.length>1?'s':''}`)+'</summary>'+ch('pf')+'</details>'+etfs.map(e=>{
     const v=e.price?e.units*e.price:+e.invested,gg=v-e.invested,p=e.invested?gg/e.invested*100:0;
@@ -184,7 +185,7 @@ function openForm(e){
   $('ftitle').textContent=e?'Editar ETF':'Añadir ETF';
   $('a-title').textContent=e?'Nueva aportación':'Tu compra';$('a-btns').hidden=!e;
   $('f-name').value=e?.name||'';$('f-isin').value=e?.isin||'';
-  $('f-units').value=e?.units??'';$('f-inv').value=e?.invested??'';$('f-price').value=e?.price??'';$('manual').open=false;
+  $('f-units').value=e?.units??'';$('f-inv').value=e?.invested??'';$('f-price').value=e?.price??'';$('f-since').value=e?firstDate(e)||'':'';$('manual').open=!!e&&!firstDate(e);
   $('del').hidden=!e;$('a-date').value=new Date().toLocaleDateString('sv');$('a-amt').value=$('a-units').value='';listAport(e);$('form').hidden=false;$('f-name').focus();
 }
 function listAport(e){
@@ -246,6 +247,7 @@ $('form').addEventListener('submit',async ev=>{
   const e={...(editing||{id:'e'+Date.now(),aport:[]}),
     name:$('f-name').value.trim(),isin:$('f-isin').value.trim().toUpperCase(),
     units:parseFloat($('f-units').value)||0,invested:parseFloat($('f-inv').value)||0};
+  if($('f-since').value)e.since=$('f-since').value;else delete e.since;
   if(!editing){
     try{const a=await newAport(e.isin);if(a){e.units+=a.units;e.invested+=a.amount;e.aport=[a]}}
     catch(err){fail(err);$('manual').open=true;return}
@@ -284,8 +286,8 @@ $('refresh').addEventListener('click',async()=>{
 // prices.json is written by .github/workflows/precios.yml to the data branch (raw.githubusercontent allows CORS)
 const liveP=fetch('https://raw.githubusercontent.com/joseparagonesf-svg/MyInv/data/prices.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
 let live=null;
-const RANGES=[['BUY','Desde la compra'],['1D','1D'],['1S','1S'],['1M','1M']],rangeOf={},openK=new Set(['pf']);
-const firstDate=e=>e.since||(e.aport||[]).map(a=>a.date).sort()[0];
+const RANGES=[['BUY','Desde compra'],['1D','1D'],['1S','1S'],['1M','1M'],['MAX','Máx']],rangeOf={},openK=new Set(['pf']);
+const firstDate=e=>[e.since,...(e.aport||[]).map(a=>a.date)].filter(Boolean).sort()[0];
 const dayT=d=>Date.parse(d)/1000;
 // shares held at time t: manual units (not from aportaciones) plus aportaciones made by then
 function held(e,t,f){const k=f==='units'?'units':'amount',a=e.aport||[],tot=a.reduce((s,x)=>s+x[k],0);return Math.max(0,+e[f]-tot)+a.filter(x=>dayT(x.date)<=t).reduce((s,x)=>s+x[k],0)}
@@ -322,9 +324,9 @@ function drawCh(div,anim){
   price.textContent=eur(S.last);price.className='c-price'+(isPf?' m':'');
   cc.className='c-chg '+(up?'up':'down');
   cc.innerHTML=`${isPf?m((up?'+':'')+eur(chg)):(up?'+':'')+eur(chg)} · ${pct(pc?chg/pc*100:0)}`;
-  const d=t=>new Date(t*1000).toLocaleString('es-ES',r==='1D'?{hour:'2-digit',minute:'2-digit'}:{day:'numeric',month:'short',year:r==='BUY'?'numeric':undefined});
+  const d=t=>new Date(t*1000).toLocaleString('es-ES',r==='1D'?{hour:'2-digit',minute:'2-digit'}:{day:'numeric',month:'short',year:r==='BUY'||r==='MAX'?'numeric':undefined});
   const s=isPf?etfs.map(firstDate).filter(Boolean).sort()[0]:firstDate(e);
-  div.querySelector('.c-note').textContent=(r==='BUY'&&!s?'Añade la fecha de tu compra para ver desde cuándo. ':'')+(pts.length>1?`${d(pts[0][0])} – ${d(pts.at(-1)[0])}`:'Sin datos para este periodo')+(isPf&&r==='BUY'?' · línea de puntos: lo invertido':'')+` · actualizado ${new Date(live.updated).toLocaleString('es-ES',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}`;
+  div.querySelector('.c-note').textContent=(r==='BUY'&&!s?'Falta la fecha de tu primera compra: pulsa «Editar ETF» y ponla en «Ajuste manual». Mientras, se ve todo el histórico. ':'')+(pts.length>1?`${d(pts[0][0])} – ${d(pts.at(-1)[0])}`:'Sin datos para este periodo')+(isPf&&r==='BUY'?' · línea de puntos: lo invertido':'')+` · actualizado ${new Date(live.updated).toLocaleString('es-ES',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}`;
   const svg=div.querySelector('svg'),w=svg.clientWidth||600,h=200;
   const ys=pts.map(p=>p[1]).concat(S.showInv?S.inv.map(p=>p[1]):[S.base]),lo=Math.min(...ys),hi=Math.max(...ys);
   const X=i=>pts.length>1?i/(pts.length-1)*(w-4)+2:w/2,Y=v=>hi===lo?h/2:h-6-(v-lo)/(hi-lo)*(h-12);
