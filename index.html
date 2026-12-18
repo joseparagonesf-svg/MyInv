@@ -41,6 +41,9 @@ summary:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
 .etf .g{text-align:end;font-size:15px;font-weight:600}
 .bar{grid-column:1/-1;height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--sky)}
+.nd{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:var(--pink);color:#0a2540;border-radius:16px;padding:14px 18px;margin-bottom:12px;font-weight:600}
+.nd button{border-color:#0a2540;color:#0a2540}
+#ver{color:var(--soft);font-size:12px;opacity:.7}
 .empty{padding:36px 20px;text-align:center;color:var(--soft);background:var(--card);border-radius:16px}
 form{background:var(--card);border-radius:16px;padding:20px;margin-bottom:24px;display:grid;gap:14px}
 form h2{margin:0;font-weight:400;font-size:24px}
@@ -127,8 +130,10 @@ button,.etf{transition:background-color .2s,border-color .2s,transform .15s}butt
       <button type="button" id="del" hidden>Eliminar</button>
     </div>
   </form>
+  <div id="nodate"></div>
   <section id="list" aria-live="polite"></section>
   <p id="src"></p>
+  <p id="ver">Versión del 18 dic, 20:00</p>
 </main>
 <script>
 {
@@ -165,6 +170,7 @@ function render(){
   $('gain').innerHTML=etfs.length?`${m((g<0?'':'+')+eur(g))} (${pct(inv?g/inv*100:0)}) · invertido ${m(eur(inv))}`:'';
   const dates=etfs.map(e=>e.priceAt).filter(Boolean).sort();
   $('upd').textContent=dates.length?'Precios de '+dates[0]+(dates.at(-1)!==dates[0]?' a '+dates.at(-1):''):'';
+  $('nodate').innerHTML=etfs.filter(e=>!firstDate(e)).map(e=>`<div class="nd"><span>Falta la fecha de tu primera compra de ${esc(e.name)}</span><button type="button" class="edit" data-id="${esc(e.id)}">Ponerla</button></div>`).join('');
   if(!etfs.length){$('list').innerHTML=ready?'<div class="empty">Aún no tienes ningún ETF. Pulsa «Añadir ETF» y pon el que tienes en Trade Republic.</div>':'';return}
   const head=(k,name,v,gg,p,sub)=>`<details class="etf${showK.has(k)?'':' priv'}" data-k="${esc(k)}"${openK.has(k)?' open':''}><summary>
       <b>${esc(name)} ${eyeBtn(k,name)}${k==='pf'?'':` <span class="w" title="Peso en tu cartera">${val?(v/val*100).toLocaleString('es-ES',{maximumFractionDigits:1}):0} %</span>`}</b><span class="v m">${eur(v)}</span><small>${sub}</small>
@@ -357,6 +363,7 @@ async function applyLive(p){
   render();
 }
 $('list').addEventListener('toggle',ev=>{const d=ev.target;if(!d.dataset?.k)return;d.open?openK.add(d.dataset.k):openK.delete(d.dataset.k);if(d.open&&live)drawCh(d.querySelector('.ch'),true)},true);
+$('nodate').addEventListener('click',ev=>{const ed=ev.target.closest('.edit');if(ed)openForm(etfs.find(x=>x.id===ed.dataset.id))});
 $('list').addEventListener('click',ev=>{
   const b=ev.target.closest('.tabs button');if(b){const div=b.closest('.ch');rangeOf[div.dataset.k]=b.dataset.r;drawCh(div,true);return}
   const ed=ev.target.closest('.edit');if(ed)openForm(etfs.find(x=>x.id===ed.dataset.id));
