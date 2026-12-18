@@ -37,6 +37,7 @@ summary:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
 .etf .v{text-align:end;font-size:20px;font-weight:600}
 .etf small{color:var(--soft);font-size:14px}
 .etf .w{font-size:13px;font-weight:600;color:var(--sky);background:var(--line);border-radius:999px;padding:1px 8px;white-space:nowrap}
+.etf .eye{min-height:40px;min-width:40px;margin:-8px 0}.etf .v{align-self:start}
 .etf .g{text-align:end;font-size:15px;font-weight:600}
 .bar{grid-column:1/-1;height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--sky)}
@@ -59,18 +60,18 @@ select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px
 #a-list button{min-height:32px;padding:0 10px;border-color:var(--line);color:var(--soft);font-size:13px;margin-inline-start:8px}
 details summary{cursor:pointer;color:var(--soft);font-size:14px;min-height:32px}
 details .row{margin-top:10px}
-#eye{min-height:44px;min-width:44px;padding:0;border:0;color:var(--soft);vertical-align:middle}
+.eye{min-height:44px;min-width:44px;padding:0;border:0;color:var(--soft);vertical-align:middle}
 .priv .m{color:transparent!important;background:var(--line);border-radius:.3em;user-select:none}
-body:not(.priv) #eye-x{display:none}
+.eye[aria-pressed=true] .x{display:none}
 #msg{color:var(--soft);font-size:14px;margin:0 0 8px;min-height:1em}
 #src{color:var(--soft);font-size:13px;padding-bottom:40px}
 #src a{color:var(--sky)}
 @media(prefers-reduced-motion:no-preference){.bar i{transition:width .4s}}
 </style>
 </head>
-<body class="priv">
-<header>
-  <p class="lbl">Valor de tu cartera <button type="button" id="eye" aria-pressed="false" aria-label="Mostrar importes"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path id="eye-x" d="M4 4l16 16"/></svg></button></p>
+<body>
+<header class="priv">
+  <p class="lbl">Valor de tu cartera <button type="button" class="eye" data-k="pf" aria-pressed="false" aria-label="Mostrar importes de la cartera"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="x" d="M4 4l16 16"/></svg></button></p>
   <h1 id="total" class="m">0,00 €</h1>
   <p id="gain"></p>
   <p id="upd"></p>
@@ -140,6 +141,8 @@ async function remove(id){
 }
 
 function render(){
+  document.querySelector('header').classList.toggle('priv',!showK.has('pf'));
+  const he=document.querySelector('header .eye');he.setAttribute('aria-pressed',showK.has('pf'));he.setAttribute('aria-label',(showK.has('pf')?'Ocultar':'Mostrar')+' importes de la cartera');
   const inv=etfs.reduce((s,e)=>s+(+e.invested||0),0);
   const val=etfs.reduce((s,e)=>s+(e.price?e.units*e.price:+e.invested||0),0);
   const g=val-inv;
@@ -149,8 +152,8 @@ function render(){
   const dates=etfs.map(e=>e.priceAt).filter(Boolean).sort();
   $('upd').textContent=dates.length?'Precios de '+dates[0]+(dates.at(-1)!==dates[0]?' a '+dates.at(-1):''):'';
   if(!etfs.length){$('list').innerHTML=ready?'<div class="empty">Aún no tienes ningún ETF. Pulsa «Añadir ETF» y pon el que tienes en Trade Republic.</div>':'';return}
-  const head=(k,name,v,gg,p,sub)=>`<details class="etf" data-k="${esc(k)}"${openK.has(k)?' open':''}><summary>
-      <b>${esc(name)}${k==='pf'?'':` <span class="w" title="Peso en tu cartera">${val?(v/val*100).toLocaleString('es-ES',{maximumFractionDigits:1}):0} %</span>`}</b><span class="v m">${eur(v)}</span><small>${sub}</small>
+  const head=(k,name,v,gg,p,sub)=>`<details class="etf${showK.has(k)?'':' priv'}" data-k="${esc(k)}"${openK.has(k)?' open':''}><summary>
+      <b>${esc(name)} ${eyeBtn(k,name)}${k==='pf'?'':` <span class="w" title="Peso en tu cartera">${val?(v/val*100).toLocaleString('es-ES',{maximumFractionDigits:1}):0} %</span>`}</b><span class="v m">${eur(v)}</span><small>${sub}</small>
       <span class="g ${gg<0?'down':'up'}">${m((gg<0?'':'+')+eur(gg))} · ${pct(p)}</span>`;
   const ch=k=>`<div class="ch" data-k="${esc(k)}"><p class="c-price"></p><p class="c-chg"></p>
       <div class="tabs">${RANGES.map(([r,t])=>`<button type="button" data-r="${r}">${t}</button>`).join('')}</div>
@@ -211,7 +214,14 @@ $('a-list').addEventListener('click',ev=>{
   const e={...editing,units:Math.max(0,editing.units-x.units),invested:Math.max(0,editing.invested-x.amount),aport:editing.aport.filter((_,j)=>j!==i)};
   editing=e;setFields(e);save(e).catch(fail);
 });
-$('eye').addEventListener('click',()=>{const on=document.body.classList.toggle('priv');$('eye').setAttribute('aria-pressed',!on);$('eye').setAttribute('aria-label',on?'Mostrar importes':'Ocultar importes')});
+// amounts start hidden on every visit; each eye shows one ETF, or the whole portfolio ("pf")
+const showK=new Set();
+const eyeBtn=(k,name)=>`<button type="button" class="eye" data-k="${esc(k)}" aria-pressed="${showK.has(k)}" aria-label="${showK.has(k)?'Ocultar':'Mostrar'} importes de ${esc(name)}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="x" d="M4 4l16 16"/></svg></button>`;
+document.addEventListener('click',ev=>{
+  const b=ev.target.closest('.eye');if(!b)return;
+  ev.preventDefault();ev.stopPropagation();
+  const k=b.dataset.k;showK.has(k)?showK.delete(k):showK.add(k);render();
+},true);
 const closeForm=()=>{$('form').hidden=true;editing=null};
 
 $('addBtn').addEventListener('click',()=>openForm());
