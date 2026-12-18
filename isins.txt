@@ -1,2 +1,3 @@
-# Un ISIN por línea. La tarea diaria descarga los precios de estos ETFs.
-IE00BK5BQT80  # Vanguard FTSE All-World USD Acc
+# Un ISIN por línea y, si quieres, el símbolo de Yahoo en EUR (Xetra acaba en .DE).
+# La tarea automática descarga los precios de estos ETFs.
+IE00BK5BQT80 VWCE.DE  # Vanguard FTSE All-World USD Acc

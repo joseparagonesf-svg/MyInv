@@ -25,11 +25,12 @@ def chart(sym, rng, iv):
 
 out = {"updated": int(time.time() * 1000), "etfs": {}}
 for line in open("isins.txt"):
-    isin = line.split("#")[0].strip().upper()
-    if not isin:
+    parts = line.split("#")[0].split()
+    if not parts:
         continue
+    isin = parts[0].upper()
     try:
-        sym = symbol(isin)
+        sym = parts[1] if len(parts) > 1 else symbol(isin)
         e = {"symbol": sym}
         for k, (rng, iv) in RANGES.items():
             meta, e[k] = chart(sym, rng, iv)
@@ -39,6 +40,7 @@ for line in open("isins.txt"):
                 e["currency"] = meta.get("currency")
                 e["asOf"] = time.strftime("%Y-%m-%d", time.gmtime(meta["regularMarketTime"]))
         assert e["price"] > 0 and e["MAX"], "sin datos"
+        assert e["currency"] == "EUR", f"{sym} cotiza en {e['currency']}, pon el símbolo en EUR en isins.txt"
         out["etfs"][isin] = e
         print(isin, sym, e["currency"], e["price"], {k: len(e[k]) for k in RANGES})
     except Exception as err:  # un ETF que falla no tumba los demás
