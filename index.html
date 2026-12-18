@@ -54,7 +54,7 @@ select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px
 .tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
 .tabs button{min-height:36px;padding:0 14px;border-color:var(--line);color:var(--soft);font-size:14px}
 .tabs button[aria-pressed=true]{background:var(--sky);border-color:var(--sky);color:var(--bg)}
-.ch svg{display:block;width:100%}
+.ch svg{display:block;width:100%;touch-action:pan-y;cursor:crosshair}
 .c-note{margin:6px 0 0;color:var(--soft);font-size:13px}
 .hint{margin:6px 0 0;color:var(--soft);font-size:13px}
 #a-list button{min-height:32px;padding:0 10px;border-color:var(--line);color:var(--soft);font-size:13px;margin-inline-start:8px}
@@ -66,7 +66,20 @@ details .row{margin-top:10px}
 #msg{color:var(--soft);font-size:14px;margin:0 0 8px;min-height:1em}
 #src{color:var(--soft);font-size:13px;padding-bottom:40px}
 #src a{color:var(--sky)}
-@media(prefers-reduced-motion:no-preference){.bar i{transition:width .4s}}
+@media(prefers-reduced-motion:no-preference){
+.bar i{transition:width .6s ease}
+.ln.draw{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1s ease-out forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.etf[open]>:not(summary){animation:open .35s ease-out}
+@keyframes open{from{opacity:0;transform:translateY(-8px)}}
+.m{transition:color .3s,background-color .3s}
+.etf,.empty{animation:rise .45s ease-out backwards}
+.etf:nth-child(2){animation-delay:.06s}.etf:nth-child(3){animation-delay:.12s}.etf:nth-child(n+4){animation-delay:.18s}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}}
+h1{animation:rise .5s ease-out}
+button,.etf{transition:background-color .2s,border-color .2s,transform .15s}button:active{transform:scale(.96)}
+.cur{transition:none}
+}
 </style>
 </head>
 <body>
@@ -283,23 +296,23 @@ function etfSeries(e,r){
   if(!pts.length)return {pts:[[Date.now()/1000,L.price]],base:L.price,last:L.price};
   return {pts,base:r==='1D'&&L.prevClose?L.prevClose:pts[0][1],last:L.price};
 }
-function pfSeries(r){
-  const withL=etfs.filter(e=>live?.etfs?.[e.isin]);if(!withL.length)return null;
+function pfSeries(r,list=etfs){
+  const withL=list.filter(e=>live?.etfs?.[e.isin]);if(!withL.length)return null;
   const src=e=>r==='BUY'?live.etfs[e.isin].MAX:live.etfs[e.isin][r];
   const ref=withL.map(src).sort((a,b)=>b.length-a.length)[0]||[];
-  const s=etfs.map(firstDate).filter(Boolean).sort()[0];
+  const s=list.map(firstDate).filter(Boolean).sort()[0];
   const ts=ref.map(p=>p[0]).filter(t=>r!=='BUY'||!s||t>=dayT(s));
-  const V=t=>etfs.reduce((a,e)=>a+(live.etfs[e.isin]?held(e,t,'units')*at(src(e),t):held(e,t,'invested')),0);
-  const I=t=>etfs.reduce((a,e)=>a+held(e,t,'invested'),0);
+  const V=t=>list.reduce((a,e)=>a+(live.etfs[e.isin]?held(e,t,'units')*at(src(e),t):held(e,t,'invested')),0);
+  const I=t=>list.reduce((a,e)=>a+held(e,t,'invested'),0);
   if(!ts.length)return null;
   const pts=ts.map(t=>[t,V(t)]),inv=ts.map(t=>[t,I(t)]),t0=ts[0];
   // gain excludes money added during the period
   // 1D starts from yesterday's close, like the ETF charts
-  const v0=r==='1D'?etfs.reduce((a,e)=>{const L=live.etfs[e.isin];return a+(L?held(e,t0,'units')*(L.prevClose||at(src(e),t0)):held(e,t0,'invested'))},0):pts[0][1];
+  const v0=r==='1D'?list.reduce((a,e)=>{const L=live.etfs[e.isin];return a+(L?held(e,t0,'units')*(L.prevClose||at(src(e),t0)):held(e,t0,'invested'))},0):pts[0][1];
   const chg=r==='BUY'?pts.at(-1)[1]-inv.at(-1)[1]:(pts.at(-1)[1]-inv.at(-1)[1])-(v0-inv[0][1]);
-  return {pts,inv:r==='BUY'?inv:null,base:v0,last:pts.at(-1)[1],chg,pc:r==='BUY'?inv.at(-1)[1]:v0};
+  return {pts,inv,showInv:r==='BUY',base:v0,last:pts.at(-1)[1],chg,pc:r==='BUY'?inv.at(-1)[1]:v0};
 }
-function drawCh(div){
+function drawCh(div,anim){
   const k=div.dataset.k,r=rangeOf[k]||'BUY',isPf=k==='pf',e=etfs.find(x=>x.id===k);
   const S=isPf?pfSeries(r):e&&etfSeries(e,r);
   div.hidden=!S;if(!S)return;
@@ -313,23 +326,37 @@ function drawCh(div){
   const s=isPf?etfs.map(firstDate).filter(Boolean).sort()[0]:firstDate(e);
   div.querySelector('.c-note').textContent=(r==='BUY'&&!s?'Añade la fecha de tu compra para ver desde cuándo. ':'')+(pts.length>1?`${d(pts[0][0])} – ${d(pts.at(-1)[0])}`:'Sin datos para este periodo')+(isPf&&r==='BUY'?' · línea de puntos: lo invertido':'')+` · actualizado ${new Date(live.updated).toLocaleString('es-ES',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}`;
   const svg=div.querySelector('svg'),w=svg.clientWidth||600,h=200;
-  const ys=pts.map(p=>p[1]).concat(S.inv?S.inv.map(p=>p[1]):[S.base]),lo=Math.min(...ys),hi=Math.max(...ys);
+  const ys=pts.map(p=>p[1]).concat(S.showInv?S.inv.map(p=>p[1]):[S.base]),lo=Math.min(...ys),hi=Math.max(...ys);
   const X=i=>pts.length>1?i/(pts.length-1)*(w-4)+2:w/2,Y=v=>hi===lo?h/2:h-6-(v-lo)/(hi-lo)*(h-12);
   const line=a=>a.map((p,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(p[1]).toFixed(1)).join('');
   svg.setAttribute('viewBox',`0 0 ${w} ${h}`);
   svg.setAttribute('aria-label',`${isPf?'Mi cartera':e.name}: ${pct(pc?chg/pc*100:0)}`);
-  svg.innerHTML=(S.inv?`<path d="${line(S.inv)}" fill="none" stroke="var(--soft)" stroke-dasharray="2 4" opacity=".7"/>`:`<line x1="0" x2="${w}" y1="${Y(S.base)}" y2="${Y(S.base)}" stroke="var(--soft)" stroke-dasharray="2 4" opacity=".6"/>`)+
-    `<path d="${line(pts)}" fill="none" stroke="var(${up?'--sky':'--pink'})" stroke-width="2" stroke-linejoin="round"/>`;
+  svg.innerHTML=(S.showInv?`<path d="${line(S.inv)}" fill="none" stroke="var(--soft)" stroke-dasharray="2 4" opacity=".7"/>`:`<line x1="0" x2="${w}" y1="${Y(S.base)}" y2="${Y(S.base)}" stroke="var(--soft)" stroke-dasharray="2 4" opacity=".6"/>`)+
+    `<path class="ln${anim?' draw':''}" pathLength="1" d="${line(pts)}" fill="none" stroke="var(${up?'--sky':'--pink'})" stroke-width="2" stroke-linejoin="round"/><line class="cur" y1="0" y2="${h}" stroke="var(--soft)" visibility="hidden"/><circle class="cur" r="5" fill="var(--ink)" visibility="hidden"/>`;
+  // hover / touch: value and your gain at that point (money respects the eye)
+  const P=isPf?S:pfSeries(r,[e]),cur=svg.querySelectorAll('.cur');
+  svg.onpointermove=ev=>{
+    if(!P||pts.length<2)return;
+    const b=svg.getBoundingClientRect(),i=Math.max(0,Math.min(pts.length-1,Math.round((ev.clientX-b.left-2)/(b.width-4)*(pts.length-1))));
+    const j=Math.min(i,P.pts.length-1),g=r==='BUY'?P.pts[j][1]-P.inv[j][1]:(P.pts[j][1]-P.inv[j][1])-(P.base-P.inv[0][1]),q=r==='BUY'?P.inv[j][1]:P.base;
+    for(const c of cur)c.setAttribute('visibility','visible');
+    cur[0].setAttribute('x1',X(i));cur[0].setAttribute('x2',X(i));cur[1].setAttribute('cx',X(i));cur[1].setAttribute('cy',Y(pts[i][1]));
+    price.textContent=eur(pts[i][1]);
+    cc.className='c-chg '+(g>=0?'up':'down');
+    cc.innerHTML=`${m((g>=0?'+':'')+eur(g))} · ${pct(q?g/q*100:0)} · ${d(pts[i][0])}`;
+  };
+  svg.onpointerleave=()=>drawCh(div);
 }
-function drawAll(){for(const d of document.querySelectorAll('#list details[open] .ch'))live?drawCh(d):d.hidden=true;for(const d of document.querySelectorAll('#list details:not([open]) .ch'))d.hidden=!live}
+let animNext=false;
+function drawAll(){const a=animNext;animNext=false;for(const d of document.querySelectorAll('#list details[open] .ch'))live?drawCh(d,a):d.hidden=true;for(const d of document.querySelectorAll('#list details:not([open]) .ch'))d.hidden=!live}
 async function applyLive(p){
-  if(!p?.etfs)return;live=p;
+  if(!p?.etfs)return;live=p;animNext=true;
   for(const e of etfs){const L=p.etfs[e.isin];if(L?.price>0&&L.price!==e.price)await save({...e,price:L.price,priceAt:L.asOf}).catch(()=>{})}
   render();
 }
-$('list').addEventListener('toggle',ev=>{const d=ev.target;if(!d.dataset?.k)return;d.open?openK.add(d.dataset.k):openK.delete(d.dataset.k);if(d.open&&live)drawCh(d.querySelector('.ch'))},true);
+$('list').addEventListener('toggle',ev=>{const d=ev.target;if(!d.dataset?.k)return;d.open?openK.add(d.dataset.k):openK.delete(d.dataset.k);if(d.open&&live)drawCh(d.querySelector('.ch'),true)},true);
 $('list').addEventListener('click',ev=>{
-  const b=ev.target.closest('.tabs button');if(b){const div=b.closest('.ch');rangeOf[div.dataset.k]=b.dataset.r;drawCh(div);return}
+  const b=ev.target.closest('.tabs button');if(b){const div=b.closest('.ch');rangeOf[div.dataset.k]=b.dataset.r;drawCh(div,true);return}
   const ed=ev.target.closest('.edit');if(ed)openForm(etfs.find(x=>x.id===ed.dataset.id));
 });
 const listRO=new ResizeObserver(()=>live&&drawAll());listRO.observe($('list'));
