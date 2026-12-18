@@ -36,6 +36,7 @@ summary:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
 .etf b{font-weight:600;font-size:17px}
 .etf .v{text-align:end;font-size:20px;font-weight:600}
 .etf small{color:var(--soft);font-size:14px}
+.etf .w{font-size:13px;font-weight:600;color:var(--sky);background:var(--line);border-radius:999px;padding:1px 8px;white-space:nowrap}
 .etf .g{text-align:end;font-size:15px;font-weight:600}
 .bar{grid-column:1/-1;height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--sky)}
@@ -149,7 +150,7 @@ function render(){
   $('upd').textContent=dates.length?'Precios de '+dates[0]+(dates.at(-1)!==dates[0]?' a '+dates.at(-1):''):'';
   if(!etfs.length){$('list').innerHTML=ready?'<div class="empty">Aún no tienes ningún ETF. Pulsa «Añadir ETF» y pon el que tienes en Trade Republic.</div>':'';return}
   const head=(k,name,v,gg,p,sub)=>`<details class="etf" data-k="${esc(k)}"${openK.has(k)?' open':''}><summary>
-      <b>${esc(name)}</b><span class="v m">${eur(v)}</span><small>${sub}</small>
+      <b>${esc(name)}${k==='pf'?'':` <span class="w" title="Peso en tu cartera">${val?(v/val*100).toLocaleString('es-ES',{maximumFractionDigits:1}):0} %</span>`}</b><span class="v m">${eur(v)}</span><small>${sub}</small>
       <span class="g ${gg<0?'down':'up'}">${m((gg<0?'':'+')+eur(gg))} · ${pct(p)}</span>`;
   const ch=k=>`<div class="ch" data-k="${esc(k)}"><p class="c-price"></p><p class="c-chg"></p>
       <div class="tabs">${RANGES.map(([r,t])=>`<button type="button" data-r="${r}">${t}</button>`).join('')}</div>
