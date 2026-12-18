@@ -1,0 +1,2 @@
+# Un ISIN por línea. La tarea diaria descarga los precios de estos ETFs.
+IE00BK5BQT80  # Vanguard FTSE All-World USD Acc

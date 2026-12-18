@@ -41,6 +41,16 @@ input{font:inherit;font-size:16px;min-height:44px;padding:0 12px;border-radius:1
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:14px}
 #del{border-color:var(--pink);color:var(--pink);margin-inline-start:auto}
 #aport{border-top:1px solid var(--line);padding-top:14px}#aport h3{margin:0 0 10px;font-weight:600;font-size:17px}#a-list{margin:12px 0 0;padding:0;list-style:none;color:var(--soft);font-size:14px}#a-list li{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}
+#chart{background:var(--card);border-radius:16px;padding:18px 20px;margin-bottom:16px}
+.ch-head{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center}
+.ch-head b{font-weight:600}
+select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 8px}
+#c-price{margin:6px 0 0;font-size:28px;font-weight:300}#c-chg{margin:0;font-weight:600}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.tabs button{min-height:36px;padding:0 14px;border-color:var(--line);color:var(--soft);font-size:14px}
+.tabs button[aria-pressed=true]{background:var(--sky);border-color:var(--sky);color:var(--bg)}
+#c-svg{display:block;width:100%}
+#c-note{margin:6px 0 0;color:var(--soft);font-size:13px}
 #msg{color:var(--soft);font-size:14px;margin:0 0 8px;min-height:1em}
 #src{color:var(--soft);font-size:13px;padding-bottom:40px}
 #src a{color:var(--sky)}
@@ -59,6 +69,15 @@ input{font:inherit;font-size:16px;min-height:44px;padding:0 12px;border-radius:1
   </div>
 </header>
 <main>
+  <section id="chart" hidden>
+    <div class="ch-head"><b id="c-name"></b><select id="c-etf" aria-label="ETF de la gráfica"></select></div>
+    <p id="c-price"></p><p id="c-chg"></p>
+    <div class="tabs" id="c-tabs">
+      <button type="button" data-r="BUY">Desde la compra</button><button type="button" data-r="1D">1D</button><button type="button" data-r="1S">1S</button><button type="button" data-r="1M">1M</button>
+    </div>
+    <svg id="c-svg" height="200" role="img"></svg>
+    <p id="c-note"></p>
+  </section>
   <p id="msg" role="status">Cargando…</p>
   <form id="form" hidden>
     <h2 id="ftitle">Añadir ETF</h2>
@@ -69,6 +88,7 @@ input{font:inherit;font-size:16px;min-height:44px;padding:0 12px;border-radius:1
     <div class="row">
       <label>Participaciones<input id="f-units" required type="number" step="any" min="0" inputmode="decimal"></label>
       <label>Total invertido (€)<input id="f-inv" required type="number" step="any" min="0" inputmode="decimal"></label>
+      <label>Primera compra<input id="f-since" type="date"></label>
       <label>Precio actual (€, opcional)<input id="f-price" type="number" step="any" min="0" inputmode="decimal"></label>
     </div>
     <div id="aport" hidden>
@@ -114,6 +134,7 @@ async function remove(id){
 }
 
 function render(){
+  if(live)draw();
   const inv=etfs.reduce((s,e)=>s+(+e.invested||0),0);
   const val=etfs.reduce((s,e)=>s+(e.price?e.units*e.price:+e.invested||0),0);
   const g=val-inv;
@@ -136,7 +157,7 @@ function openForm(e){
   editing=e||null;
   $('ftitle').textContent=e?'Editar ETF':'Añadir ETF';
   $('f-name').value=e?.name||'';$('f-isin').value=e?.isin||'';
-  $('f-units').value=e?.units??'';$('f-inv').value=e?.invested??'';$('f-price').value=e?.price??'';
+  $('f-units').value=e?.units??'';$('f-inv').value=e?.invested??'';$('f-price').value=e?.price??'';$('f-since').value=e?.since||'';
   $('del').hidden=!e;$('aport').hidden=!e;$('a-date').value=new Date().toLocaleDateString('sv');$('a-amt').value=$('a-units').value='';listAport(e);$('form').hidden=false;$('f-name').focus();
 }
 function listAport(e){
@@ -165,7 +186,7 @@ $('form').addEventListener('submit',ev=>{
   const price=parseFloat($('f-price').value);
   const e={...(editing||{id:'e'+Date.now()}),
     name:$('f-name').value.trim(),isin:$('f-isin').value.trim().toUpperCase(),
-    units:parseFloat($('f-units').value),invested:parseFloat($('f-inv').value)};
+    units:parseFloat($('f-units').value),invested:parseFloat($('f-inv').value),since:$('f-since').value};
   if(price>0&&price!==editing?.price){e.price=price;e.priceAt=new Date().toLocaleDateString('sv')}
   if(!(price>0)){delete e.price;delete e.priceAt}
   closeForm();
@@ -198,7 +219,42 @@ $('refresh').addEventListener('click',async()=>{
   btn.disabled=false;
 });
 
-function go(){ready=true;if(!window.claude)$('refresh').hidden=true;$('addBtn').disabled=false;$('refresh').disabled=false;if($('msg').textContent==='Cargando…')$('msg').textContent='';render()}
+// prices.json is written by .github/workflows/precios.yml to the data branch (raw.githubusercontent allows CORS)
+const liveP=fetch('https://raw.githubusercontent.com/joseparagonesf-svg/MyInv/data/prices.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+let live=null,range='BUY';
+async function applyLive(p){
+  if(!p?.etfs)return;live=p;
+  for(const e of etfs){const L=p.etfs[e.isin];if(L?.price>0&&L.price!==e.price)await save({...e,price:L.price,priceAt:L.asOf}).catch(()=>{})}
+  draw();
+}
+function draw(){
+  const opts=live?etfs.filter(x=>live.etfs[x.isin]):[];
+  $('chart').hidden=!opts.length;if(!opts.length)return;
+  const e=opts.find(x=>x.isin===$('c-etf').value)||opts[0],L=live.etfs[e.isin];
+  $('c-etf').hidden=opts.length<2;
+  $('c-etf').innerHTML=opts.map(x=>`<option value="${esc(x.isin)}">${esc(x.name)}</option>`).join('');$('c-etf').value=e.isin;
+  $('c-name').textContent=e.name;
+  const since=e.since||(e.aport||[]).map(a=>a.date).sort()[0];
+  const all=range==='BUY'?(L.MAX||[]).filter(p=>!since||p[0]*1000>=Date.parse(since)):(L[range]||[]);
+  for(const b of $('c-tabs').children)b.setAttribute('aria-pressed',b.dataset.r===range);
+  const pts=all.length?all:[[0,L.price]];
+  const base=range==='1D'&&L.prevClose?L.prevClose:pts[0][1],last=L.price,chg=last-base,up=chg>=0;
+  $('c-price').textContent=eur(last);
+  $('c-chg').className=up?'up':'down';
+  $('c-chg').textContent=`${up?'+':''}${eur(chg)} · ${pct(base?chg/base*100:0)}`;
+  const d=t=>new Date(t*1000).toLocaleString('es-ES',range==='1D'?{hour:'2-digit',minute:'2-digit'}:{day:'numeric',month:'short',year:range==='BUY'?'numeric':undefined});
+  $('c-note').textContent=(range==='BUY'&&!since?'Pon la fecha de tu primera compra editando el ETF. Ahora se ve todo el histórico. ':'')+(all.length>1?`${d(all[0][0])} – ${d(all.at(-1)[0])}`:'Sin datos para este periodo')+` · actualizado ${new Date(live.updated).toLocaleString('es-ES',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}`;
+  const svg=$('c-svg'),w=svg.clientWidth||600,h=200,ys=pts.map(p=>p[1]).concat(base),lo=Math.min(...ys),hi=Math.max(...ys)||1;
+  const X=i=>pts.length>1?i/(pts.length-1)*(w-4)+2:w/2,Y=v=>hi===lo?h/2:h-6-(v-lo)/(hi-lo)*(h-12);
+  svg.setAttribute('viewBox',`0 0 ${w} ${h}`);
+  svg.setAttribute('aria-label',`Precio de ${e.name}: ${$('c-chg').textContent}`);
+  svg.innerHTML=`<line x1="0" x2="${w}" y1="${Y(base)}" y2="${Y(base)}" stroke="var(--soft)" stroke-dasharray="2 4" opacity=".6"/><path d="${pts.map((p,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(p[1]).toFixed(1)).join('')}" fill="none" stroke="var(${up?'--sky':'--pink'})" stroke-width="2" stroke-linejoin="round"/>`;
+}
+$('c-tabs').addEventListener('click',ev=>{const b=ev.target.closest('button');if(b){range=b.dataset.r;draw()}});
+$('c-etf').addEventListener('change',draw);
+const chartRO=new ResizeObserver(()=>live&&draw());chartRO.observe($('c-svg'));
+
+function go(){liveP.then(applyLive);ready=true;if(!window.claude)$('refresh').hidden=true;$('addBtn').disabled=false;$('refresh').disabled=false;if($('msg').textContent==='Cargando…')$('msg').textContent='';render()}
 
 etfs=loadLocal();render();
 const timer=setTimeout(()=>{if(!db)go()},10000);

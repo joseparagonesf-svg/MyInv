@@ -1,0 +1,23 @@
+name: Actualizar precios
+on:
+  schedule:
+    - cron: "*/30 7-21 * * 1-5"  # cada 30 min en horario de mercado (UTC)
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [isins.txt, scripts/precios.py]
+permissions:
+  contents: write
+concurrency: precios
+jobs:
+  precios:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/precios.py
+      # rama "data" con un solo commit, para no llenar el historial de main
+      - run: |
+          mkdir /tmp/d && cp prices.json /tmp/d/ && cd /tmp/d
+          git init -q -b data && git add prices.json
+          git -c user.name="github-actions" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Precios"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
