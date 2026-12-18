@@ -51,16 +51,23 @@ select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px
 .tabs button[aria-pressed=true]{background:var(--sky);border-color:var(--sky);color:var(--bg)}
 #c-svg{display:block;width:100%}
 #c-note{margin:6px 0 0;color:var(--soft);font-size:13px}
+.hint{margin:6px 0 0;color:var(--soft);font-size:13px}
+#a-list button{min-height:32px;padding:0 10px;border-color:var(--line);color:var(--soft);font-size:13px;margin-inline-start:8px}
+details summary{cursor:pointer;color:var(--soft);font-size:14px;min-height:32px}
+details .row{margin-top:10px}
+#eye{min-height:44px;min-width:44px;padding:0;border:0;color:var(--soft);vertical-align:middle}
+.priv .m{color:transparent!important;background:var(--line);border-radius:.3em;user-select:none}
+body:not(.priv) #eye-x{display:none}
 #msg{color:var(--soft);font-size:14px;margin:0 0 8px;min-height:1em}
 #src{color:var(--soft);font-size:13px;padding-bottom:40px}
 #src a{color:var(--sky)}
 @media(prefers-reduced-motion:no-preference){.bar i{transition:width .4s}}
 </style>
 </head>
-<body>
+<body class="priv">
 <header>
-  <p class="lbl">Valor de tu cartera</p>
-  <h1 id="total">0,00 €</h1>
+  <p class="lbl">Valor de tu cartera <button type="button" id="eye" aria-pressed="false" aria-label="Mostrar importes"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path id="eye-x" d="M4 4l16 16"/></svg></button></p>
+  <h1 id="total" class="m">0,00 €</h1>
   <p id="gain"></p>
   <p id="upd"></p>
   <div class="btns">
@@ -85,22 +92,24 @@ select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px
       <label>Nombre<input id="f-name" required placeholder="Vanguard FTSE All-World"></label>
       <label>ISIN<input id="f-isin" required placeholder="IE00BK5BQT80" pattern="[A-Za-z]{2}[A-Za-z0-9]{9}[0-9]" autocapitalize="characters"></label>
     </div>
-    <div class="row">
-      <label>Participaciones<input id="f-units" required type="number" step="any" min="0" inputmode="decimal"></label>
-      <label>Total invertido (€)<input id="f-inv" required type="number" step="any" min="0" inputmode="decimal"></label>
-      <label>Primera compra<input id="f-since" type="date"></label>
-      <label>Precio actual (€, opcional)<input id="f-price" type="number" step="any" min="0" inputmode="decimal"></label>
-    </div>
-    <div id="aport" hidden>
-      <h3>Nueva aportación</h3>
+    <div id="aport">
+      <h3 id="a-title">Tu compra</h3>
       <div class="row">
         <label>Fecha<input id="a-date" type="date"></label>
-        <label>Importe (€)<input id="a-amt" type="number" step="any" min="0" inputmode="decimal"></label>
-        <label>Participaciones compradas<input id="a-units" type="number" step="any" min="0" inputmode="decimal" placeholder="Vacío: se calcula sola"></label>
+        <label>Importe (€)<input id="a-amt" type="number" step="any" min="0" inputmode="decimal" placeholder="100"></label>
       </div>
-      <div class="btns"><button type="button" id="a-add">Añadir aportación</button></div>
+      <p class="hint">Las participaciones se calculan con el precio de cierre de ese día.</p>
+      <div class="btns" id="a-btns"><button type="button" id="a-add">Añadir aportación</button></div>
       <ul id="a-list"></ul>
     </div>
+    <details id="manual">
+      <summary>Ajuste manual</summary>
+      <div class="row">
+        <label>Participaciones<input id="f-units" type="number" step="any" min="0" inputmode="decimal"></label>
+        <label>Total invertido (€)<input id="f-inv" type="number" step="any" min="0" inputmode="decimal"></label>
+        <label>Precio actual (€)<input id="f-price" type="number" step="any" min="0" inputmode="decimal"></label>
+      </div>
+    </details>
     <div class="btns">
       <button class="main" type="submit">Guardar</button>
       <button type="button" id="cancel">Cancelar</button>
@@ -139,58 +148,88 @@ function render(){
   const val=etfs.reduce((s,e)=>s+(e.price?e.units*e.price:+e.invested||0),0);
   const g=val-inv;
   $('total').textContent=eur(val);
+  const m=x=>`<span class="m">${x}</span>`;
   $('gain').className=g<0?'down':'up';
-  $('gain').textContent=etfs.length?`${g<0?'':'+'}${eur(g)} (${pct(inv?g/inv*100:0)}) · invertido ${eur(inv)}`:'';
+  $('gain').innerHTML=etfs.length?`${m((g<0?'':'+')+eur(g))} (${pct(inv?g/inv*100:0)}) · invertido ${m(eur(inv))}`:'';
   const dates=etfs.map(e=>e.priceAt).filter(Boolean).sort();
   $('upd').textContent=dates.length?'Precios de '+dates[0]+(dates.at(-1)!==dates[0]?' a '+dates.at(-1):''):'';
   if(!etfs.length){$('list').innerHTML=ready?'<div class="empty">Aún no tienes ningún ETF. Pulsa «Añadir ETF» y pon el que tienes en Trade Republic.</div>':'';return}
   $('list').innerHTML=etfs.map(e=>{
     const v=e.price?e.units*e.price:+e.invested,gg=v-e.invested,p=e.invested?gg/e.invested*100:0;
     return `<div class="etf" tabindex="0" role="button" data-id="${esc(e.id)}" aria-label="Editar ${esc(e.name)}">
-      <b>${esc(e.name)}</b><span class="v">${eur(v)}</span>
-      <small>${esc(e.isin)} · ${(+e.units).toLocaleString('es-ES',{maximumFractionDigits:6})} part. · ${e.price?eur(+e.price)+' ('+esc(e.priceAt||'')+')':'sin precio aún'}</small>
-      <span class="g ${gg<0?'down':'up'}">${gg<0?'':'+'}${eur(gg)} · ${pct(p)}</span>
+      <b>${esc(e.name)}</b><span class="v m">${eur(v)}</span>
+      <small>${esc(e.isin)} · ${m((+e.units).toLocaleString('es-ES',{maximumFractionDigits:6})+' part.')} · ${e.price?eur(+e.price)+' ('+esc(e.priceAt||'')+')':'sin precio aún'}</small>
+      <span class="g ${gg<0?'down':'up'}">${m((gg<0?'':'+')+eur(gg))} · ${pct(p)}</span>
       <div class="bar" title="Peso en la cartera"><i style="width:${val?(v/val*100).toFixed(1):0}%"></i></div></div>`}).join('');
 }
 
 function openForm(e){
   editing=e||null;
   $('ftitle').textContent=e?'Editar ETF':'Añadir ETF';
+  $('a-title').textContent=e?'Nueva aportación':'Tu compra';$('a-btns').hidden=!e;
   $('f-name').value=e?.name||'';$('f-isin').value=e?.isin||'';
-  $('f-units').value=e?.units??'';$('f-inv').value=e?.invested??'';$('f-price').value=e?.price??'';$('f-since').value=e?.since||'';
-  $('del').hidden=!e;$('aport').hidden=!e;$('a-date').value=new Date().toLocaleDateString('sv');$('a-amt').value=$('a-units').value='';listAport(e);$('form').hidden=false;$('f-name').focus();
+  $('f-units').value=e?.units??'';$('f-inv').value=e?.invested??'';$('f-price').value=e?.price??'';$('manual').open=false;
+  $('del').hidden=!e;$('a-date').value=new Date().toLocaleDateString('sv');$('a-amt').value='';listAport(e);$('form').hidden=false;$('f-name').focus();
 }
 function listAport(e){
-  const a=(e?.aport||[]).slice().sort((x,y)=>y.date.localeCompare(x.date));
-  $('a-list').innerHTML=a.map(x=>`<li><span>${esc(x.date)}</span><span>${eur(+x.amount)} · ${(+x.units).toLocaleString('es-ES',{maximumFractionDigits:6})} part.</span></li>`).join('');
+  const a=(e?.aport||[]).map((x,i)=>[x,i]).sort((x,y)=>y[0].date.localeCompare(x[0].date));
+  $('a-list').innerHTML=a.map(([x,i])=>`<li><span>${esc(x.date)}</span><span class="m">${eur(+x.amount)} · ${(+x.units).toLocaleString('es-ES',{maximumFractionDigits:4})} part.${x.price?' a '+eur(+x.price):''}<button type="button" data-i="${i}" aria-label="Borrar aportación del ${esc(x.date)}">Borrar</button></span></li>`).join('');
 }
-$('a-add').addEventListener('click',()=>{
+// closing price of that day (or the last trading day before it), from prices.json
+async function priceOn(isin,date){
+  const L=(await liveP)?.etfs?.[isin];
+  if(!L)return null;
+  if(date>=L.asOf)return L.price;
+  const t=Date.parse(date)/1000+86400,pts=(L.MAX||[]).filter(p=>p[0]<t);
+  return pts.length?pts.at(-1)[1]:null;
+}
+async function newAport(isin){
+  const amount=parseFloat($('a-amt').value),date=$('a-date').value;
+  if(!(amount>0)||!date)return null;
+  const price=await priceOn(isin,date);
+  if(!(price>0))throw new Error('No tengo el precio de ese día para este ETF. Pon las participaciones en «Ajuste manual».');
+  return {date,amount,units:amount/price,price};
+}
+const fail=err=>{$('msg').textContent=err.message||String(err)};
+const setFields=e=>{$('f-units').value=e.units;$('f-inv').value=e.invested;$('a-amt').value='';listAport(e)};
+$('a-add').addEventListener('click',async()=>{
   if(!editing)return;
-  const amt=parseFloat($('a-amt').value);let u=parseFloat($('a-units').value);
-  if(!(amt>0)){$('a-amt').focus();return}
-  // shortcut: without the shares bought, estimate them with the last price saved
-  if(!(u>0)){if(!(editing.price>0)){$('msg').textContent='Pon las participaciones compradas (o un precio actual en el ETF).';$('a-units').focus();return}u=amt/editing.price}
-  const e={...editing,units:(+editing.units)+u,invested:(+editing.invested)+amt,
-    aport:[...(editing.aport||[]),{date:$('a-date').value||new Date().toLocaleDateString('sv'),amount:amt,units:u}]};
-  editing=e;$('f-units').value=e.units;$('f-inv').value=e.invested;$('a-amt').value=$('a-units').value='';listAport(e);
-  $('msg').textContent='Aportación añadida.';
-  save(e).catch(err=>$('msg').textContent='No se pudo guardar: '+err.message);
+  try{
+    const a=await newAport(editing.isin);
+    if(!a){$('a-amt').focus();return}
+    const e={...editing,units:(+editing.units)+a.units,invested:(+editing.invested)+a.amount,aport:[...(editing.aport||[]),a]};
+    editing=e;setFields(e);
+    $('msg').textContent=`Aportación añadida: ${a.units.toLocaleString('es-ES',{maximumFractionDigits:4})} participaciones a ${eur(a.price)}.`;
+    await save(e);
+  }catch(err){fail(err)}
 });
+$('a-list').addEventListener('click',ev=>{
+  const b=ev.target.closest('button');if(!b||!editing)return;
+  const i=+b.dataset.i,x=editing.aport[i];
+  const e={...editing,units:Math.max(0,editing.units-x.units),invested:Math.max(0,editing.invested-x.amount),aport:editing.aport.filter((_,j)=>j!==i)};
+  editing=e;setFields(e);save(e).catch(fail);
+});
+$('eye').addEventListener('click',()=>{const on=document.body.classList.toggle('priv');$('eye').setAttribute('aria-pressed',!on);$('eye').setAttribute('aria-label',on?'Mostrar importes':'Ocultar importes')});
 const closeForm=()=>{$('form').hidden=true;editing=null};
 
 $('addBtn').addEventListener('click',()=>openForm());
 $('cancel').addEventListener('click',closeForm);
-$('del').addEventListener('click',()=>{if(editing){remove(editing.id).catch(err=>$('msg').textContent='No se pudo eliminar: '+err.message);closeForm()}});
-$('form').addEventListener('submit',ev=>{
+$('del').addEventListener('click',()=>{if(editing){remove(editing.id).catch(fail);closeForm()}});
+$('form').addEventListener('submit',async ev=>{
   ev.preventDefault();
   const price=parseFloat($('f-price').value);
-  const e={...(editing||{id:'e'+Date.now()}),
+  const e={...(editing||{id:'e'+Date.now(),aport:[]}),
     name:$('f-name').value.trim(),isin:$('f-isin').value.trim().toUpperCase(),
-    units:parseFloat($('f-units').value),invested:parseFloat($('f-inv').value),since:$('f-since').value};
+    units:parseFloat($('f-units').value)||0,invested:parseFloat($('f-inv').value)||0};
+  if(!editing){
+    try{const a=await newAport(e.isin);if(a){e.units+=a.units;e.invested+=a.amount;e.aport=[a]}}
+    catch(err){fail(err);$('manual').open=true;return}
+  }
+  if(!(e.units>0)){$('msg').textContent='Pon la fecha y el importe de tu compra.';$('a-amt').focus();return}
   if(price>0&&price!==editing?.price){e.price=price;e.priceAt=new Date().toLocaleDateString('sv')}
   if(!(price>0)){delete e.price;delete e.priceAt}
-  closeForm();
-  save(e).catch(err=>$('msg').textContent='No se pudo guardar: '+err.message);
+  closeForm();$('msg').textContent='';
+  save(e).then(()=>live&&applyLive(live)).catch(fail);
 });
 $('list').addEventListener('click',ev=>{const c=ev.target.closest('.etf');if(c)openForm(etfs.find(x=>x.id===c.dataset.id))});
 $('list').addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){const c=ev.target.closest('.etf');if(c){ev.preventDefault();openForm(etfs.find(x=>x.id===c.dataset.id))}}});
