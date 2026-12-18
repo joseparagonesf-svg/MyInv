@@ -40,6 +40,7 @@ label{display:grid;gap:4px;font-size:14px;color:var(--soft)}
 input{font:inherit;font-size:16px;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:14px}
 #del{border-color:var(--pink);color:var(--pink);margin-inline-start:auto}
+#aport{border-top:1px solid var(--line);padding-top:14px}#aport h3{margin:0 0 10px;font-weight:600;font-size:17px}#a-list{margin:12px 0 0;padding:0;list-style:none;color:var(--soft);font-size:14px}#a-list li{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}
 #msg{color:var(--soft);font-size:14px;margin:0 0 8px;min-height:1em}
 #src{color:var(--soft);font-size:13px;padding-bottom:40px}
 #src a{color:var(--sky)}
@@ -69,6 +70,16 @@ input{font:inherit;font-size:16px;min-height:44px;padding:0 12px;border-radius:1
       <label>Participaciones<input id="f-units" required type="number" step="any" min="0" inputmode="decimal"></label>
       <label>Total invertido (€)<input id="f-inv" required type="number" step="any" min="0" inputmode="decimal"></label>
       <label>Precio actual (€, opcional)<input id="f-price" type="number" step="any" min="0" inputmode="decimal"></label>
+    </div>
+    <div id="aport" hidden>
+      <h3>Nueva aportación</h3>
+      <div class="row">
+        <label>Fecha<input id="a-date" type="date"></label>
+        <label>Importe (€)<input id="a-amt" type="number" step="any" min="0" inputmode="decimal"></label>
+        <label>Participaciones compradas<input id="a-units" type="number" step="any" min="0" inputmode="decimal" placeholder="Vacío: se calcula sola"></label>
+      </div>
+      <div class="btns"><button type="button" id="a-add">Añadir aportación</button></div>
+      <ul id="a-list"></ul>
     </div>
     <div class="btns">
       <button class="main" type="submit">Guardar</button>
@@ -126,8 +137,24 @@ function openForm(e){
   $('ftitle').textContent=e?'Editar ETF':'Añadir ETF';
   $('f-name').value=e?.name||'';$('f-isin').value=e?.isin||'';
   $('f-units').value=e?.units??'';$('f-inv').value=e?.invested??'';$('f-price').value=e?.price??'';
-  $('del').hidden=!e;$('form').hidden=false;$('f-name').focus();
+  $('del').hidden=!e;$('aport').hidden=!e;$('a-date').value=new Date().toLocaleDateString('sv');$('a-amt').value=$('a-units').value='';listAport(e);$('form').hidden=false;$('f-name').focus();
 }
+function listAport(e){
+  const a=(e?.aport||[]).slice().sort((x,y)=>y.date.localeCompare(x.date));
+  $('a-list').innerHTML=a.map(x=>`<li><span>${esc(x.date)}</span><span>${eur(+x.amount)} · ${(+x.units).toLocaleString('es-ES',{maximumFractionDigits:6})} part.</span></li>`).join('');
+}
+$('a-add').addEventListener('click',()=>{
+  if(!editing)return;
+  const amt=parseFloat($('a-amt').value);let u=parseFloat($('a-units').value);
+  if(!(amt>0)){$('a-amt').focus();return}
+  // shortcut: without the shares bought, estimate them with the last price saved
+  if(!(u>0)){if(!(editing.price>0)){$('msg').textContent='Pon las participaciones compradas (o un precio actual en el ETF).';$('a-units').focus();return}u=amt/editing.price}
+  const e={...editing,units:(+editing.units)+u,invested:(+editing.invested)+amt,
+    aport:[...(editing.aport||[]),{date:$('a-date').value||new Date().toLocaleDateString('sv'),amount:amt,units:u}]};
+  editing=e;$('f-units').value=e.units;$('f-inv').value=e.invested;$('a-amt').value=$('a-units').value='';listAport(e);
+  $('msg').textContent='Aportación añadida.';
+  save(e).catch(err=>$('msg').textContent='No se pudo guardar: '+err.message);
+});
 const closeForm=()=>{$('form').hidden=true;editing=null};
 
 $('addBtn').addEventListener('click',()=>openForm());
