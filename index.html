@@ -91,8 +91,9 @@ body:not(.priv) #eye-x{display:none}
       <div class="row">
         <label>Fecha<input id="a-date" type="date"></label>
         <label>Importe (€)<input id="a-amt" type="number" step="any" min="0" inputmode="decimal" placeholder="100"></label>
+        <label>Participaciones (opcional)<input id="a-units" type="number" step="any" min="0" inputmode="decimal" placeholder="Las exactas de Trade Republic"></label>
       </div>
-      <p class="hint">Las participaciones se calculan con el precio de cierre de ese día.</p>
+      <p class="hint">Si no pones las participaciones, se calculan con el precio de cierre de ese día.</p>
       <div class="btns" id="a-btns"><button type="button" id="a-add">Añadir aportación</button></div>
       <ul id="a-list"></ul>
     </div>
@@ -167,7 +168,7 @@ function openForm(e){
   $('a-title').textContent=e?'Nueva aportación':'Tu compra';$('a-btns').hidden=!e;
   $('f-name').value=e?.name||'';$('f-isin').value=e?.isin||'';
   $('f-units').value=e?.units??'';$('f-inv').value=e?.invested??'';$('f-price').value=e?.price??'';$('manual').open=false;
-  $('del').hidden=!e;$('a-date').value=new Date().toLocaleDateString('sv');$('a-amt').value='';listAport(e);$('form').hidden=false;$('f-name').focus();
+  $('del').hidden=!e;$('a-date').value=new Date().toLocaleDateString('sv');$('a-amt').value=$('a-units').value='';listAport(e);$('form').hidden=false;$('f-name').focus();
 }
 function listAport(e){
   const a=(e?.aport||[]).map((x,i)=>[x,i]).sort((x,y)=>y[0].date.localeCompare(x[0].date));
@@ -184,12 +185,14 @@ async function priceOn(isin,date){
 async function newAport(isin){
   const amount=parseFloat($('a-amt').value),date=$('a-date').value;
   if(!(amount>0)||!date)return null;
+  const units=parseFloat($('a-units').value);
+  if(units>0)return {date,amount,units,price:amount/units};
   const price=await priceOn(isin,date);
   if(!(price>0))throw new Error('No tengo el precio de ese día para este ETF. Pon las participaciones en «Ajuste manual».');
   return {date,amount,units:amount/price,price};
 }
 const fail=err=>{$('msg').textContent=err.message||String(err)};
-const setFields=e=>{$('f-units').value=e.units;$('f-inv').value=e.invested;$('a-amt').value='';listAport(e)};
+const setFields=e=>{$('f-units').value=e.units;$('f-inv').value=e.invested;$('a-amt').value=$('a-units').value='';listAport(e)};
 $('a-add').addEventListener('click',async()=>{
   if(!editing)return;
   try{
