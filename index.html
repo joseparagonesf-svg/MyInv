@@ -43,6 +43,8 @@ summary:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
 .bar i{display:block;height:100%;background:var(--sky)}
 .nd{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:var(--pink);color:#0a2540;border-radius:16px;padding:14px 18px;margin-bottom:12px;font-weight:600}
 .nd button{border-color:#0a2540;color:#0a2540}
+#wipe{margin:8px 0 0}#w-confirm{display:flex;flex-wrap:wrap;gap:10px;align-items:center;color:var(--soft)}
+.danger{border-color:var(--pink);color:var(--pink)}#w-yes{background:var(--pink);color:#0a2540}
 #ver{color:var(--soft);font-size:12px;opacity:.7}
 .empty{padding:36px 20px;text-align:center;color:var(--soft);background:var(--card);border-radius:16px}
 form{background:var(--card);border-radius:16px;padding:20px;margin-bottom:24px;display:grid;gap:14px}
@@ -133,7 +135,13 @@ button,.etf{transition:background-color .2s,border-color .2s,transform .15s}butt
   <div id="nodate"></div>
   <section id="list" aria-live="polite"></section>
   <p id="src"></p>
-  <p id="ver">Versión del 18 dic, 20:00</p>
+  <div class="btns" id="wipe">
+    <button type="button" id="w-ask" class="danger">Borrar todo</button>
+    <span id="w-confirm" hidden>¿Seguro? Se borran todos tus ETFs y aportaciones.
+      <button type="button" id="w-yes" class="danger">Sí, borrar todo</button>
+      <button type="button" id="w-no">Cancelar</button></span>
+  </div>
+  <p id="ver">Versión del 19 dic, 11:45</p>
 </main>
 <script>
 {
@@ -242,6 +250,13 @@ document.addEventListener('click',ev=>{
   ev.preventDefault();ev.stopPropagation();
   const k=b.dataset.k;showK.has(k)?showK.delete(k):showK.add(k);render();
 },true);
+const wipe=on=>{$('w-ask').hidden=on;$('w-confirm').hidden=!on};
+$('w-ask').addEventListener('click',()=>wipe(true));
+$('w-no').addEventListener('click',()=>wipe(false));
+$('w-yes').addEventListener('click',async()=>{
+  wipe(false);closeForm();
+  try{for(const e of [...etfs])await remove(e.id);$('msg').textContent='Todo borrado.'}catch(err){fail(err)}
+});
 const closeForm=()=>{$('form').hidden=true;editing=null};
 
 $('addBtn').addEventListener('click',()=>openForm());
